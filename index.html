@@ -1,0 +1,2291 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบติดตามการแก้ไขงาน GECC | สถานีรถไฟพิษณุโลก</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Sarabun', sans-serif; background-color: #f8fafc; }
+    .srt-burgundy { background-color: #9C1C20; }
+    .srt-burgundy-text { color: #9C1C20; }
+    .srt-gold-border { border-color: #D4AF37; }
+    .tab-active { border-bottom: 3px solid #D4AF37; color: #ffffff; font-weight: 600; }
+    @media print {
+      header, .no-print { display: none !important; }
+      body { background-color: #ffffff; }
+      main { max-width: 100% !important; padding: 0 !important; }
+      @page { size: landscape; margin: 1cm; }
+    }
+  </style>
+</head>
+<body class="text-slate-800">
+
+  <!-- หน้าจอเข้าสู่ระบบ (Login Overlay) -->
+  <div id="loginScreen" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border-t-4 srt-gold-border">
+      <div class="srt-burgundy text-white p-6 text-center">
+        <div class="text-xs uppercase tracking-widest text-amber-300 font-semibold mb-1">การรถไฟแห่งประเทศไทย • กองจัดการเดินรถเขต 3</div>
+        <h1 class="text-xl font-bold">ระบบติดตามการแก้ไขงาน GECC</h1>
+        <p class="text-sm text-rose-100 mt-1">สถานีรถไฟพิษณุโลก (มาตรฐานศูนย์ราชการสะดวก)</p>
+      </div>
+      <form id="loginForm" class="p-6 space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ใช้งาน (Username)</label>
+          <input type="text" id="loginUser" required placeholder="กรอก Username" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-800 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน (Password)</label>
+          <input type="password" id="loginPass" required placeholder="กรอกรหัสผ่าน" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-800 focus:outline-none">
+        </div>
+        <div id="loginError" class="hidden text-sm text-red-600 bg-red-50 p-2.5 rounded-lg border border-red-200"></div>
+        <button type="submit" id="loginBtn" class="w-full srt-burgundy hover:bg-rose-900 text-white font-semibold py-2.5 rounded-lg transition shadow">
+          เข้าสู่ระบบ
+        </button>
+        <p class="text-xs text-center text-slate-400">คณะกรรมการตรวจประเมินสามารถใช้บัญชี Viewer เพื่อตรวจสอบข้อมูล</p>
+      </form>
+    </div>
+  </div>
+
+  <!-- แถบนำทางหลัก (Navbar) -->
+  <header class="srt-burgundy text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="bg-amber-400 text-slate-900 text-xs font-bold px-2 py-0.5 rounded">GECC 2569</span>
+            <h1 class="text-lg font-bold tracking-tight">ระบบติดตามการแก้ไขงาน • สถานีรถไฟพิษณุโลก</h1>
+          </div>
+          <p class="text-xs text-rose-100 mt-0.5" id="userInfoBar">กำลังโหลดข้อมูลผู้ใช้งาน...</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="loadData()" class="text-xs bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg transition">
+            รีเฟรชข้อมูล
+          </button>
+          <button onclick="logout()" class="text-xs bg-slate-900/40 hover:bg-slate-900/60 px-3 py-1.5 rounded-lg transition">
+            ออกจากระบบ
+          </button>
+        </div>
+      </div>
+
+      <!-- จัดเรียงเมนูใหม่ 7 หน้า -->
+      <nav class="flex space-x-6 overflow-x-auto text-sm text-rose-100 border-t border-rose-800/60 pt-1">
+        <button onclick="switchTab('dashboard')" id="tab-dashboard" class="py-2.5 whitespace-nowrap tab-active">1. แดชบอร์ดภาพรวม</button>
+        <button onclick="switchTab('board')" id="tab-board" class="py-2.5 whitespace-nowrap hover:text-white">2. ตารางติดตามและอัปเดตงาน</button>
+        <button onclick="switchTab('newlog')" id="tab-newlog" class="py-2.5 whitespace-nowrap hover:text-white hidden">3. บันทึกการตรวจรอบใหม่</button>
+        <button onclick="switchTab('reference')" id="tab-reference" class="py-2.5 whitespace-nowrap hover:text-white">4. คลังคำสั่งและแผนงาน</button>
+        <button onclick="switchTab('overviewtable')" id="tab-overviewtable" class="py-2.5 whitespace-nowrap hover:text-white">5. ตารางภาพรวม (รายงาน)</button>
+        <button onclick="switchTab('servicealert')" id="tab-servicealert" class="py-2.5 whitespace-nowrap hover:text-white">6. ระบบแจ้งเหตุ (Service Alert)</button>
+        <button onclick="switchTab('users')" id="tab-users" class="py-2.5 whitespace-nowrap hover:text-white hidden">7. จัดการสมาชิก</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- พื้นที่เนื้อหาหลัก -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    
+    <div id="loadingBox" class="text-center py-12">
+      <div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-rose-800 border-t-transparent"></div>
+      <p class="mt-2 text-sm text-slate-600">กำลังเชื่อมต่อฐานข้อมูล GECC_10.1_Phitsanulok...</p>
+    </div>
+
+    <!-- 1. แดชบอร์ดภาพรวม -->
+    <section id="view-dashboard" class="hidden space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-rose-800">
+          <div class="text-xs font-medium text-slate-500">รายการติดตามทั้งหมด (Follow-Up)</div>
+          <div class="text-3xl font-bold text-slate-800 mt-1" id="kpiTotal">0</div>
+          <div class="text-xs text-slate-400 mt-1">รายการย่อยในระบบ</div>
+        </div>
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-emerald-600">
+          <div class="text-xs font-medium text-slate-500">ดำเนินการปรับปรุงแล้ว</div>
+          <div class="text-3xl font-bold text-emerald-700 mt-1" id="kpiDone">0</div>
+          <div class="text-xs text-emerald-600 mt-1" id="kpiDonePct">คิดเป็น 0%</div>
+        </div>
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-amber-500">
+          <div class="text-xs font-medium text-slate-500">กำลังดำเนินการ / รอแก้ไข</div>
+          <div class="text-3xl font-bold text-amber-600 mt-1" id="kpiPending">0</div>
+          <div class="text-xs text-slate-400 mt-1">อยู่ระหว่างติดตามผล</div>
+        </div>
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-sky-600">
+          <div class="text-xs font-medium text-slate-500">ยืนยันผลเรียบร้อยแล้ว</div>
+          <div class="text-3xl font-bold text-sky-700 mt-1" id="kpiVerified">0</div>
+          <div class="text-xs text-slate-400 mt-1">ผ่านการตรวจรับรองโดยเลขานุการ</div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex justify-between items-center">
+          <h2 class="text-sm font-bold text-slate-800">สรุปความครบถ้วนตามแผนการติดตาม (Report_10_1)</h2>
+          <span class="text-xs text-slate-500">ข้อมูลสรุปล่าสุด</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-slate-600">
+              <tr>
+                <th class="px-4 py-3 text-left font-semibold">รหัสงาน</th>
+                <th class="px-4 py-3 text-left font-semibold">หัวข้อเรื่องที่ติดตาม</th>
+                <th class="px-4 py-3 text-center font-semibold">รอบที่ยืนยัน / เป้าหมาย</th>
+                <th class="px-4 py-3 text-center font-semibold">ความครบถ้วน</th>
+                <th class="px-4 py-3 text-center font-semibold">สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="reportTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+          <h2 class="text-sm font-bold text-slate-700 mb-3">ความครบถ้วนการติดตามรายหัวข้อหลัก (Report 10.1)</h2>
+          <canvas id="topicChart" height="220"></canvas>
+        </div>
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+          <h2 class="text-sm font-bold text-slate-700 mb-3">สถิติการยืนยันผลการติดตามรายเดือน (ปี 2569)</h2>
+          <canvas id="monthlyChart" height="220"></canvas>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-800">ตารางสรุปแผนงานและการติดตามรายปี 2569 (12 เดือน × รหัสงานหลัก)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">คลิกที่ป้ายสีเขียวหรือสีเหลืองในตารางเพื่อเปิดดูรายงานรายละเอียดผลการติดตามและภาพถ่ายหลักฐาน</p>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-xs" id="annualMatrixTable">
+            <thead class="bg-slate-100 text-slate-700" id="annualMatrixHead"></thead>
+            <tbody class="divide-y divide-slate-100" id="annualMatrixBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. ตารางติดตามและอัปเดตงาน -->
+    <section id="view-board" class="hidden space-y-4">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">กรองตามรหัสงาน</label>
+          <select id="filterTask" onchange="renderLogBoard()" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+            <option value="">ทั้งหมดทุกหัวข้อ</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">สถานะการปรับปรุง</label>
+          <select id="filterStatus" onchange="renderLogBoard()" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+            <option value="">ทั้งหมด (เรียงกำลังดำเนินการขึ้นก่อน)</option>
+            <option value="กำลังดำเนินการ">กำลังดำเนินการ</option>
+            <option value="ยังไม่ดำเนินการ">ยังไม่ดำเนินการ</option>
+            <option value="ดำเนินการแล้ว">ดำเนินการแล้ว</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">ผู้รับผิดชอบการปรับปรุง</label>
+          <select id="filterAssignee" onchange="renderLogBoard()" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+            <option value="">ทั้งหมดทุกคน</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">ค้นหาคำสำคัญ</label>
+          <input type="text" id="filterSearch" onkeyup="renderLogBoard()" placeholder="รหัสบันทึก, หัวข้อ, ข้อเสนอ..." class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+      </div>
+
+      <div class="text-xs text-slate-500 px-1">
+        - คลิกที่ <strong>ชื่อหัวข้อเรื่องที่ติดตาม</strong> เพื่อเปิดดูรายงานรายละเอียดฉบับเต็มและภาพถ่ายหลักฐาน
+      </div>
+
+      <div id="logCardsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- 3. บันทึกการตรวจรอบใหม่ -->
+    <section id="view-newlog" class="hidden">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 max-w-3xl mx-auto p-6">
+        <div class="flex flex-wrap justify-between items-center border-b pb-3 mb-4 gap-2">
+          <h2 class="text-lg font-bold text-slate-800">บันทึกการตรวจติดตามรอบใหม่ (Follow_Up_Log)</h2>
+          <button type="button" onclick="openNewPlanModal()" class="text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold px-3 py-1.5 rounded-lg border border-amber-300 transition">
+            + เพิ่มรหัสงานหลักใหม่
+          </button>
+        </div>
+
+        <form id="newLogForm" class="space-y-4">
+          <input type="hidden" id="newLogMode" value="new">
+          <input type="hidden" id="replaceTargetLogId" value="">
+
+          <div id="replaceBanner" class="hidden bg-amber-50 border border-amber-300 p-3 rounded-xl flex justify-between items-center text-xs text-amber-900">
+            <div>
+              <strong>โหมดแทนที่ข้อมูลเดิม:</strong> ระบบจะเขียนทับข้อมูลลงในรหัสบันทึก <span id="replaceBannerId" class="font-bold underline"></span>
+            </div>
+            <button type="button" onclick="cancelReplaceMode()" class="text-rose-800 underline font-semibold">ยกเลิกโหมดแทนที่</button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">รหัสงานหลัก *</label>
+              <select id="newTaskId" required onchange="onSelectPlanTopic()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">วันที่ติดตาม *</label>
+              <input type="date" id="newTrackDate" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            </div>
+          </div>
+
+          <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">เลือกหัวข้อเรื่องที่ติดตาม (กิจกรรมย่อยเดิมในรหัสงานนี้)</label>
+              <select id="subTopicSelector" onchange="onSelectSubTopic()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="__NEW__">+ พิมพ์หัวข้อกิจกรรมย่อยใหม่...</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อหัวข้อเรื่องที่ติดตาม (กิจกรรมย่อย) *</label>
+              <input type="text" id="newTopic" required placeholder="ระบุกิจกรรมย่อยที่ตรวจติดตาม" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">วัตถุประสงค์กิจกรรม</label>
+              <input type="text" id="newObjective" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">รอบที่ / ช่วงตามแผน *</label>
+              <input type="text" id="newRoundInfo" required placeholder="เช่น รอบ 3 จาก 6 · แผน พ.ค.–มิ.ย. 2569" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">ผลดำเนินการ *</label>
+              <select id="newResult" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                <option value="ดำเนินการเรียบร้อย">ดำเนินการเรียบร้อย</option>
+                <option value="อยู่ระหว่างดำเนินการ">อยู่ระหว่างดำเนินการ</option>
+                <option value="พบข้อบกพร่องต้องแก้ไข">พบข้อบกพร่องต้องแก้ไข</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">ผู้รับผิดชอบการปรับปรุง *</label>
+              <select id="newAssignee" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">ปัญหาอุปสรรค / ข้อมูลประกอบการตรวจ</label>
+            <textarea id="newObstacle" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">ข้อเสนอการปรับปรุง</label>
+            <textarea id="newSuggestion" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">กำหนดเสร็จ</label>
+              <input type="date" id="newDueDate" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">สถานะการปรับปรุง</label>
+              <select id="newImpStatus" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                <option value="กำลังดำเนินการ">กำลังดำเนินการ</option>
+                <option value="ยังไม่ดำเนินการ">ยังไม่ดำเนินการ</option>
+                <option value="ดำเนินการแล้ว">ดำเนินการแล้ว</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">แนบภาพถ่ายหรือไฟล์ PDF หลักฐาน (ระบบจะย่อขนาดรูปให้อัตโนมัติ)</label>
+            <input type="file" id="newFile" accept="image/*,.pdf" class="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-rose-50 file:text-rose-800 hover:file:bg-rose-100">
+          </div>
+
+          <div class="pt-3 flex justify-end">
+            <button type="submit" id="saveNewBtn" class="srt-burgundy hover:bg-rose-900 text-white font-semibold px-6 py-2.5 rounded-lg shadow transition">
+              บันทึกข้อมูลเข้าระบบ
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 4. คลังคำสั่งและแผนงาน -->
+    <section id="view-reference" class="hidden space-y-6">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex justify-between items-center">
+          <div>
+            <h2 class="text-sm font-bold text-slate-800">สารบัญคำสั่งแต่งตั้งคณะทำงานศูนย์ราชการสะดวก (Announcement)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">รองรับการแนบไฟล์คำสั่งและเอกสารประกอบหลายไฟล์ต่อหนึ่งรายการ</p>
+          </div>
+          <button id="btnAddAnnouncement" onclick="openAnnouncementModal('add')" class="hidden text-xs srt-burgundy hover:bg-rose-900 text-white font-semibold px-3.5 py-2 rounded-lg shadow transition">
+            + เพิ่มคำสั่งแต่งตั้ง
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-slate-600">
+              <tr>
+                <th class="px-4 py-3 text-left font-semibold">เลขที่คำสั่ง</th>
+                <th class="px-4 py-3 text-left font-semibold">ชื่อคำสั่ง</th>
+                <th class="px-4 py-3 text-left font-semibold">ลงวันที่</th>
+                <th class="px-4 py-3 text-left font-semibold">ประธานคณะทำงาน</th>
+                <th class="px-4 py-3 text-center font-semibold">ไฟล์เอกสารแนบ</th>
+              </tr>
+            </thead>
+            <tbody id="announcementTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex justify-between items-center">
+          <h2 class="text-sm font-bold text-slate-800">ทะเบียนหัวข้องานหลักตามแผนการติดตาม (Tracking_Plan)</h2>
+          <button id="btnAddPlanRef" onclick="openNewPlanModal()" class="hidden text-xs bg-amber-500 hover:bg-amber-600 text-slate-900 font-semibold px-3.5 py-2 rounded-lg shadow transition">
+            + เพิ่มรหัสงานหลัก
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-slate-600">
+              <tr>
+                <th class="px-4 py-3 text-left font-semibold">รหัสงาน</th>
+                <th class="px-4 py-3 text-left font-semibold">หัวข้อเรื่องที่ติดตาม</th>
+                <th class="px-4 py-3 text-left font-semibold">คณะทำงาน / คำสั่ง</th>
+                <th class="px-4 py-3 text-center font-semibold">รอบติดตาม</th>
+                <th class="px-4 py-3 text-center font-semibold">สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="planTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. ตารางภาพรวม (รายงาน) -->
+    <section id="view-overviewtable" class="hidden space-y-4">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-3 no-print">
+        <div class="flex flex-wrap items-center gap-3 flex-1">
+          <div class="min-w-[220px]">
+            <label class="block text-xs text-slate-500 mb-1">กรองตามสถานะการดำเนินงาน</label>
+            <select id="filterOvStatus" onchange="renderOverviewTable()" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+              <option value="">ทั้งหมดทุกหัวข้อ</option>
+              <option value="ดำเนินการแล้ว">ดำเนินการแล้ว</option>
+              <option value="อยู่ระหว่างดำเนินการ">อยู่ระหว่างดำเนินการ</option>
+            </select>
+          </div>
+          <div class="flex-1 min-w-[240px]">
+            <label class="block text-xs text-slate-500 mb-1">ค้นหาในตารางภาพรวม</label>
+            <input type="text" id="filterOvSearch" onkeyup="renderOverviewTable()" placeholder="พิมพ์หัวข้อ วัตถุประสงค์ ผู้รับผิดชอบ..." class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+        </div>
+        <div class="pt-4 sm:pt-0">
+          <button onclick="window.print()" class="srt-burgundy hover:bg-rose-900 text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow transition">
+            พิมพ์ตารางรายงาน (Print)
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/80">
+          <h2 class="text-base font-bold text-slate-900">ตารางภาพรวมการติดตามประเมินผลและการปรับปรุงพัฒนาการให้บริการอย่างต่อเนื่อง</h2>
+          <p class="text-xs text-slate-600 mt-0.5">สถานีรถไฟพิษณุโลก • การรถไฟแห่งประเทศไทย (มาตรฐานศูนย์ราชการสะดวก GECC เกณฑ์ข้อที่ 10.1)</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-xs border-collapse">
+            <thead class="srt-burgundy text-white">
+              <tr>
+                <th class="px-3 py-3.5 text-center font-semibold border-r border-rose-800 w-16">รหัส</th>
+                <th class="px-3 py-3.5 text-left font-semibold border-r border-rose-800 w-48">หัวข้อเรื่องที่ติดตาม</th>
+                <th class="px-3 py-3.5 text-left font-semibold border-r border-rose-800 w-48">วัตถุประสงค์</th>
+                <th class="px-3 py-3.5 text-left font-semibold border-r border-rose-800 w-44">ผู้รับผิดชอบ</th>
+                <th class="px-3 py-3.5 text-left font-semibold border-r border-rose-800 w-36">ระยะเวลาชัดเจน</th>
+                <th class="px-3 py-3.5 text-left font-semibold border-r border-rose-800 w-60">ผลดำเนินการ</th>
+                <th class="px-3 py-3.5 text-left font-semibold w-60">ข้อเสนอการปรับปรุงพัฒนาให้ดีขึ้นอย่างต่อเนื่อง</th>
+              </tr>
+            </thead>
+            <tbody id="overviewTableBody" class="divide-y divide-slate-200 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. ระบบแจ้งเหตุ (Service Alert) -->
+    <section id="view-servicealert" class="hidden space-y-5">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-slate-700">
+          <div class="text-xs text-slate-500">เคสแจ้งเหตุทั้งหมด</div>
+          <div class="text-2xl font-bold text-slate-800 mt-1" id="saTotal">0</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-red-600">
+          <div class="text-xs text-slate-500">รอรับเรื่อง</div>
+          <div class="text-2xl font-bold text-red-600 mt-1" id="saWaiting">0</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-amber-500">
+          <div class="text-xs text-slate-500">กำลังดำเนินการ</div>
+          <div class="text-2xl font-bold text-amber-600 mt-1" id="saInProgress">0</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-emerald-600">
+          <div class="text-xs text-slate-500">แก้ไขเสร็จสิ้น</div>
+          <div class="text-2xl font-bold text-emerald-700 mt-1" id="saDone">0</div>
+        </div>
+      </div>
+
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">กรองตามสถานะ</label>
+          <select id="filterSaStatus" onchange="renderServiceAlerts()" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+            <option value="">ทั้งหมด (เรียงเคสค้างดำเนินการขึ้นก่อน)</option>
+            <option value="PENDING">เฉพาะที่ยังไม่เสร็จสิ้น (รอรับเรื่อง / รับเรื่องแล้ว)</option>
+            <option value="รอรับเรื่อง">รอรับเรื่อง</option>
+            <option value="รับเรื่องแล้ว">รับเรื่องแล้ว</option>
+            <option value="เสร็จสิ้น">เสร็จสิ้น</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">ประเภทปัญหา</label>
+          <select id="filterSaType" onchange="renderServiceAlerts()" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+            <option value="">ทุกประเภทปัญหา</option>
+            <option value="ความสะอาด">ความสะอาด</option>
+            <option value="อุปกรณ์ชำรุด">อุปกรณ์ชำรุด</option>
+            <option value="ไฟฟ้า/แสงสว่าง">ไฟฟ้า/แสงสว่าง</option>
+            <option value="ห้องน้ำ">ห้องน้ำ</option>
+            <option value="อื่นๆ">อื่นๆ</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">ค้นหารหัสเคส / สถานที่ / รายละเอียด</label>
+          <input type="text" id="filterSaSearch" onkeyup="renderServiceAlerts()" placeholder="พิมพ์คำค้นหา..." class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+      </div>
+
+      <div id="serviceAlertCardsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- 7. จัดการสมาชิก -->
+    <section id="view-users" class="hidden space-y-4">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex justify-between items-center">
+          <div>
+            <h2 class="text-sm font-bold text-slate-800">จัดการบัญชีผู้ใช้งานและสิทธิ์การเข้าถึง (Users)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">เพิ่มผู้ใช้งานใหม่ กำหนด Email สำหรับรับการแจ้งเตือนงาน และปรับระดับสิทธิ์</p>
+          </div>
+          <button onclick="openUserModal('add')" class="text-xs srt-burgundy hover:bg-rose-900 text-white font-semibold px-4 py-2 rounded-lg shadow transition">
+            + เพิ่มผู้ใช้งานใหม่
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-slate-600">
+              <tr>
+                <th class="px-4 py-3 text-left font-semibold">ชื่อ-นามสกุล</th>
+                <th class="px-4 py-3 text-left font-semibold">Username</th>
+                <th class="px-4 py-3 text-left font-semibold">Email (สำหรับแจ้งเตือน)</th>
+                <th class="px-4 py-3 text-center font-semibold">ระดับสิทธิ์</th>
+                <th class="px-4 py-3 text-center font-semibold">สถานะ</th>
+                <th class="px-4 py-3 text-center font-semibold">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL แจ้งเตือนผลการทำงาน -->
+  <div id="statusPopupModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center space-y-4 border-t-4 border-emerald-600">
+      <div id="popupIconBox" class="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl font-bold">
+        ✓
+      </div>
+      <div>
+        <h3 id="popupTitle" class="text-lg font-bold text-slate-900">อัปเดตงานเรียบร้อยแล้ว</h3>
+        <p id="popupMessage" class="text-sm text-slate-600 mt-1">ระบบได้บันทึกข้อมูลลงในฐานข้อมูลเรียบร้อยแล้ว</p>
+      </div>
+      <button type="button" onclick="closeModal('statusPopupModal')" class="w-full srt-burgundy hover:bg-rose-900 text-white font-semibold py-2.5 rounded-xl transition shadow">
+        ตกลง
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL 1: อัปเดตสถานะงาน -->
+  <div id="updateModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden max-h-[90vh] overflow-y-auto">
+      <div class="srt-burgundy text-white px-5 py-4 flex justify-between items-center">
+        <h3 class="font-bold text-base" id="modalTitle">อัปเดตผลการปรับปรุงงาน</h3>
+        <button onclick="closeModal('updateModal')" class="text-white/80 hover:text-white text-xl">&times;</button>
+      </div>
+      <form id="updateForm" class="p-5 space-y-4">
+        <input type="hidden" id="editLogId">
+        <input type="hidden" id="editExistingUrl">
+        
+        <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-1">
+          <div class="font-bold text-slate-800" id="modalTopicText"></div>
+          <div class="text-slate-600"><strong>ข้อเสนอการปรับปรุง:</strong> <span id="modalSuggestionText"></span></div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">ผู้รับผิดชอบการปรับปรุง</label>
+          <select id="editAssignee" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">สถานะการปรับปรุง *</label>
+          <select id="editImpStatus" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <option value="ยังไม่ดำเนินการ">ยังไม่ดำเนินการ</option>
+            <option value="กำลังดำเนินการ">กำลังดำเนินการ</option>
+            <option value="ดำเนินการแล้ว">ดำเนินการแล้ว</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">ผลหลังปรับปรุง / รายละเอียดการแก้ไข *</label>
+          <textarea id="editPostResult" rows="3" required placeholder="ระบุรายละเอียดสิ่งที่ดำเนินการแก้ไขเรียบร้อยแล้ว..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+        </div>
+
+        <div id="adminVerifyBox" class="hidden bg-amber-50 p-3 rounded-lg border border-amber-200">
+          <label class="block text-sm font-semibold text-amber-900 mb-1">การยืนยันผล (เฉพาะผู้ดูแลระบบ / เลขานุการ)</label>
+          <select id="editVerified" class="w-full border border-amber-300 rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="รอยืนยันผล">รอยืนยันผล</option>
+            <option value="ยืนยันผล">ยืนยันผล</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">อัปโหลดหลักฐาน / ภาพถ่าย Before-After (รูปภาพ หรือ PDF)</label>
+          <input type="file" id="editFile" accept="image/*,.pdf" class="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-rose-50 file:text-rose-800 hover:file:bg-rose-100">
+          <div id="currentEvidenceLink" class="mt-1.5 text-xs"></div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t">
+          <button type="button" onclick="closeModal('updateModal')" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">ยกเลิก</button>
+          <button type="submit" id="saveUpdateBtn" class="srt-burgundy hover:bg-rose-900 text-white text-sm font-semibold px-5 py-2 rounded-lg shadow">
+            บันทึกการอัปเดต
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: รายงานรายละเอียดงานและรูปภาพ -->
+  <div id="detailReportModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="srt-burgundy text-white px-6 py-4 flex justify-between items-center">
+        <div>
+          <span class="text-xs text-amber-300 font-semibold" id="repLogCode">รหัสบันทึก</span>
+          <h3 class="font-bold text-base">รายงานรายละเอียดผลการติดตามและปรับปรุงงาน GECC</h3>
+        </div>
+        <button onclick="closeModal('detailReportModal')" class="text-white/80 hover:text-white text-2xl">&times;</button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-4 text-sm" id="detailReportBody"></div>
+      <div class="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+        <button onclick="window.print()" class="px-4 py-2 text-xs font-semibold bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg">พิมพ์หน้านี้</button>
+        <button onclick="closeModal('detailReportModal')" class="px-4 py-2 text-xs font-semibold srt-burgundy text-white rounded-lg">ปิดหน้าต่าง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: แจ้งเตือนพบรายการซ้ำ -->
+  <div id="duplicateAlertModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border-t-4 border-amber-500">
+      <div class="p-6 space-y-4">
+        <div class="flex items-start gap-3">
+          <div class="bg-amber-100 text-amber-700 p-2.5 rounded-full font-bold text-lg">!</div>
+          <div>
+            <h3 class="font-bold text-slate-900 text-base">พบรายการกิจกรรมย่อยนี้ในฐานข้อมูลแล้ว</h3>
+            <p class="text-xs text-slate-600 mt-1" id="dupAlertDesc"></p>
+          </div>
+        </div>
+        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs space-y-1" id="dupExistingBox"></div>
+        <p class="text-xs text-slate-600">กรุณาเลือกวิธีการจัดการเพื่อป้องกันความสับสนของข้อมูล:</p>
+        <div class="space-y-2 pt-1">
+          <button type="button" onclick="handleDuplicateChoice('update')" class="w-full text-left px-4 py-2.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-900 text-xs font-semibold transition">
+            1. อัปเดตงานเดิม (เปิดหน้าต่างอัปเดตสถานะและผลหลังปรับปรุงของรายการเดิม)
+          </button>
+          <button type="button" onclick="handleDuplicateChoice('replace')" class="w-full text-left px-4 py-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition">
+            2. แทนที่งานเดิม (ใช้แบบฟอร์มนี้เขียนทับข้อมูลลงในรหัสบันทึกเดิม)
+          </button>
+          <button type="button" onclick="handleDuplicateChoice('new')" class="w-full text-left px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition">
+            3. บันทึกเป็นรอบการติดตามใหม่ (สร้างรหัสบันทึกใหม่ต่อท้ายตาราง)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: เลือกรายการจากตาราง 12 เดือน -->
+  <div id="matrixSelectModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden">
+      <div class="srt-burgundy text-white px-5 py-4 flex justify-between items-center">
+        <h3 class="font-bold text-base" id="matrixModalTitle">เลือกรายการตรวจติดตาม</h3>
+        <button onclick="closeModal('matrixSelectModal')" class="text-white/80 hover:text-white text-xl">&times;</button>
+      </div>
+      <div class="p-5 space-y-2 max-h-[70vh] overflow-y-auto" id="matrixModalList"></div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: เพิ่มรหัสงานหลักใหม่ -->
+  <div id="newPlanModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden max-h-[90vh] overflow-y-auto">
+      <div class="srt-burgundy text-white px-5 py-4 flex justify-between items-center">
+        <h3 class="font-bold text-base">เพิ่มรหัสงานหลักใหม่ (Tracking_Plan)</h3>
+        <button onclick="closeModal('newPlanModal')" class="text-white/80 hover:text-white text-xl">&times;</button>
+      </div>
+      <form id="newPlanForm" class="p-5 space-y-3 text-sm">
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">หัวข้อเรื่องที่ติดตาม (งานหลัก) *</label>
+          <input type="text" id="planTopic" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">วัตถุประสงค์ *</label>
+          <textarea id="planObjective" rows="2" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">คณะทำงานรับผิดชอบ *</label>
+            <input type="text" id="planCommittee" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">เลขที่คำสั่ง *</label>
+            <input type="text" id="planOrderNo" required placeholder="พล.005/01/2569" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">ประธานคณะทำงาน</label>
+            <select id="planChair" class="w-full border border-slate-300 rounded-lg px-3 py-2"></select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">เลขานุการ</label>
+            <select id="planSecretary" class="w-full border border-slate-300 rounded-lg px-3 py-2"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">ระยะเวลา</label>
+            <input type="text" id="planPeriod" value="ม.ค. – ธ.ค. 2569" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">รอบติดตาม</label>
+            <select id="planFrequency" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+              <option value="ทุก 2 เดือน">ทุก 2 เดือน</option>
+              <option value="รายเดือน">รายเดือน</option>
+              <option value="รายไตรมาส">รายไตรมาส</option>
+              <option value="รายสัปดาห์">รายสัปดาห์</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">จำนวนรอบ/ปี</label>
+            <input type="number" id="planRounds" value="6" min="1" max="52" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeModal('newPlanModal')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg">ยกเลิก</button>
+          <button type="submit" id="savePlanBtn" class="srt-burgundy text-white font-semibold px-5 py-2 rounded-lg">บันทึกรหัสงานหลัก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 6: เพิ่มคำสั่งแต่งตั้ง + อัปโหลดได้หลายไฟล์ -->
+  <div id="announcementModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden max-h-[90vh] overflow-y-auto">
+      <div class="srt-burgundy text-white px-5 py-4 flex justify-between items-center">
+        <h3 class="font-bold text-base" id="annModalTitle">เพิ่มคำสั่งแต่งตั้งคณะทำงาน (Announcement)</h3>
+        <button onclick="closeModal('announcementModal')" class="text-white/80 hover:text-white text-xl">&times;</button>
+      </div>
+      <form id="announcementForm" class="p-5 space-y-3 text-sm">
+        <input type="hidden" id="annMode" value="add">
+        <input type="hidden" id="annRowNumber" value="">
+
+        <div id="annFieldsGroup" class="space-y-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">เลขที่คำสั่ง *</label>
+            <input type="text" id="annOrderNo" required placeholder="เช่น ที่ พล.075/05/2569" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">ชื่อคำสั่ง *</label>
+            <textarea id="annTitle" rows="2" required placeholder="เช่น แต่งตั้งคณะทำงาน..." class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">ลงวันที่ *</label>
+            <input type="text" id="annDate" required placeholder="เช่น 15 พฤษภาคม พ.ศ. 2569" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">ประธานคณะทำงาน *</label>
+            <input type="text" id="annChair" required placeholder="เช่น นายพนมกร ศรชัย (นายสถานี)" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">ผู้ลงนาม *</label>
+            <input type="text" id="annSigner" required value="นายพนมกร ศรชัย (นายสถานีรถไฟพิษณุโลก)" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+        </div>
+
+        <div id="annAppendOption" class="hidden bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+          <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+            <input type="checkbox" id="annAppendMode" checked class="rounded border-slate-300 text-rose-800 focus:ring-rose-800">
+            <span>เก็บไฟล์เดิมไว้ และเพิ่มไฟล์ใหม่ต่อท้าย (หากไม่ติ๊กจะแทนที่ไฟล์เดิมทั้งหมด)</span>
+          </label>
+        </div>
+
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">แนบไฟล์คำสั่ง / เอกสารประกอบ (เลือกได้มากกว่า 1 ไฟล์)</label>
+          <input type="file" id="annFile" multiple accept=".pdf,image/*" class="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-rose-50 file:text-rose-800 hover:file:bg-rose-100">
+          <div id="annFileListPreview" class="mt-2 text-xs text-slate-600 space-y-1"></div>
+          <p class="text-[11px] text-slate-400 mt-1">ระบบจะจัดเก็บไฟล์ในโฟลเดอร์ GECC_10.1_Phitsanulok_Orders อัตโนมัติ (PDF หรือรูปภาพ)</p>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeModal('announcementModal')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg">ยกเลิก</button>
+          <button type="submit" id="saveAnnBtn" class="srt-burgundy text-white font-semibold px-5 py-2 rounded-lg">บันทึกข้อมูล</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 7: เพิ่ม/แก้ไขสมาชิก + Email -->
+  <div id="userModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+      <div class="srt-burgundy text-white px-5 py-4 flex justify-between items-center">
+        <h3 class="font-bold text-base" id="userModalTitle">เพิ่มผู้ใช้งานใหม่</h3>
+        <button onclick="closeModal('userModal')" class="text-white/80 hover:text-white text-xl">&times;</button>
+      </div>
+      <form id="userForm" class="p-5 space-y-3 text-sm">
+        <input type="hidden" id="userMode" value="add">
+        <input type="hidden" id="userRowNumber">
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">ชื่อ-นามสกุล (ต้องตรงกับชื่อในระบบ) *</label>
+          <input type="text" id="uFullName" required placeholder="เช่น นายสมชาย ใจดี" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Email (สำหรับรับแจ้งเตือนติดตามงาน)</label>
+          <input type="email" id="uEmail" placeholder="example@railway.co.th หรือ gmail.com" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Username *</label>
+            <input type="text" id="uUsername" required placeholder="somchai" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Password *</label>
+            <input type="text" id="uPassword" required value="1234" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">ระดับสิทธิ์ *</label>
+            <select id="uRole" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+              <option value="Operator">Operator (ผู้ปฏิบัติงาน)</option>
+              <option value="Admin">Admin (ผู้ดูแลระบบ)</option>
+              <option value="Viewer">Viewer (ผู้ตรวจประเมิน)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">สถานะการใช้งาน</label>
+            <select id="uStatus" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+              <option value="ใช้งาน">ใช้งาน</option>
+              <option value="ระงับการใช้งาน">ระงับการใช้งาน</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeModal('userModal')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg">ยกเลิก</button>
+          <button type="submit" id="saveUserBtn" class="srt-burgundy text-white font-semibold px-5 py-2 rounded-lg">บันทึกข้อมูล</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 8: บันทึกผลการแก้ไขเคสแจ้งเหตุ -->
+  <div id="saFinishModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden">
+      <div class="srt-burgundy text-white px-5 py-4 flex justify-between items-center">
+        <h3 class="font-bold text-base" id="saModalTitle">บันทึกผลการแก้ไขเคสแจ้งเหตุ</h3>
+        <button onclick="closeModal('saFinishModal')" class="text-white/80 hover:text-white text-xl">&times;</button>
+      </div>
+      <form id="saFinishForm" class="p-5 space-y-4 text-sm">
+        <input type="hidden" id="saEditCaseId">
+        <input type="hidden" id="saExistingAfterUrl">
+
+        <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-1">
+          <div class="font-bold text-slate-800" id="saModalInfo"></div>
+          <div class="text-slate-600" id="saModalDetail"></div>
+        </div>
+
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">รายละเอียดการแก้ไข / หมายเหตุ *</label>
+          <textarea id="saEditRemark" rows="3" required placeholder="ระบุรายละเอียดสิ่งที่ดำเนินการแก้ไขเรียบร้อยแล้ว..." class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+        </div>
+
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">แนบภาพถ่ายหลังแก้ไข (ระบบย่อขนาดรูปอัตโนมัติ)</label>
+          <input type="file" id="saEditFile" accept="image/*" class="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-rose-50 file:text-rose-800 hover:file:bg-rose-100">
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeModal('saFinishModal')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg">ยกเลิก</button>
+          <button type="submit" id="saveSaFinishBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-2 rounded-lg shadow">
+            บันทึกปิดเคสเรียบร้อย
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // ใส่ URL ของ Google Apps Script Web App ที่ Deploy เป็น Anyone ลงตรงนี้
+    const GAS_WEB_APP_URL = 'YOUR_DEPLOYED_GAS_WEB_APP_EXEC_URL';
+
+    async function callApi(action, payload = {}) {
+      const response = await fetch(GAS_WEB_APP_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: action, payload: payload })
+      });
+      if (!response.ok) {
+        throw new Error('HTTP Error ' + response.status);
+      }
+      return await response.json();
+    }
+
+    let currentUser = null;
+    let appData = null;
+    let usersListCache = [];
+    let matchedDuplicateLog = null;
+    let topicChartInstance = null;
+    let monthlyChartInstance = null;
+    let currentActiveTab = 'dashboard';
+
+    function showStatusPopup(isSuccess, title, message) {
+      const iconBox = document.getElementById('popupIconBox');
+      const card = iconBox.parentElement;
+      document.getElementById('popupTitle').textContent = title;
+      document.getElementById('popupMessage').textContent = message;
+
+      if (isSuccess) {
+        card.className = 'bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center space-y-4 border-t-4 border-emerald-600';
+        iconBox.className = 'mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl font-bold';
+        iconBox.textContent = '✓';
+      } else {
+        card.className = 'bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center space-y-4 border-t-4 border-red-600';
+        iconBox.className = 'mx-auto w-14 h-14 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-3xl font-bold';
+        iconBox.textContent = '!';
+      }
+      document.getElementById('statusPopupModal').classList.remove('hidden');
+    }
+
+    // 1. เข้าสู่ระบบ
+    document.getElementById('loginForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const btn = document.getElementById('loginBtn');
+      const errBox = document.getElementById('loginError');
+      btn.disabled = true;
+      btn.textContent = 'กำลังตรวจสอบสิทธิ์...';
+      errBox.classList.add('hidden');
+
+      const u = document.getElementById('loginUser').value;
+      const p = document.getElementById('loginPass').value;
+
+      try {
+        const res = await callApi('verifyLogin', { username: u, password: p });
+        btn.disabled = false;
+        btn.textContent = 'เข้าสู่ระบบ';
+        if (res.success) {
+          currentUser = res.user;
+          document.getElementById('loginScreen').classList.add('hidden');
+          setupRoleUI();
+          loadData();
+        } else {
+          errBox.textContent = res.message;
+          errBox.classList.remove('hidden');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'เข้าสู่ระบบ';
+        errBox.textContent = 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้: ' + err.message;
+        errBox.classList.remove('hidden');
+      }
+    });
+
+    function logout() {
+      currentUser = null;
+      document.getElementById('loginPass').value = '';
+      document.getElementById('loginScreen').classList.remove('hidden');
+    }
+
+    function setupRoleUI() {
+      const roleLabels = {
+        'Admin': 'ผู้ดูแลระบบ / เลขานุการคณะทำงาน',
+        'Operator': 'ผู้รับผิดชอบการปรับปรุง',
+        'Viewer': 'ผู้ตรวจประเมิน / ผู้สังเกตการณ์ (ดูข้อมูลอย่างเดียว)'
+      };
+      document.getElementById('userInfoBar').textContent = 
+        `ผู้ใช้งาน: ${currentUser.fullName} | สิทธิ์: ${roleLabels[currentUser.role] || currentUser.role}`;
+
+      const isAdmin = currentUser.role === 'Admin';
+      document.getElementById('tab-newlog').classList.toggle('hidden', !isAdmin);
+      document.getElementById('tab-users').classList.toggle('hidden', !isAdmin);
+      document.getElementById('adminVerifyBox').classList.toggle('hidden', !isAdmin);
+      document.getElementById('btnAddAnnouncement').classList.toggle('hidden', !isAdmin);
+      document.getElementById('btnAddPlanRef').classList.toggle('hidden', !isAdmin);
+    }
+
+    // 2. โหลดข้อมูลทั้งหมด
+    async function loadData() {
+      document.getElementById('loadingBox').classList.remove('hidden');
+      try {
+        const data = await callApi('getAppData');
+        appData = data;
+        document.getElementById('loadingBox').classList.add('hidden');
+        populateFilters();
+        switchTab(currentActiveTab);
+        renderDashboard();
+        renderLogBoard();
+        renderReference();
+        renderOverviewTable();
+        renderServiceAlerts();
+        if (currentUser && currentUser.role === 'Admin') loadUsers();
+      } catch (err) {
+        document.getElementById('loadingBox').classList.add('hidden');
+        showStatusPopup(false, 'โหลดข้อมูลไม่สำเร็จ', err.message);
+      }
+    }
+
+    function switchTab(tabName) {
+      currentActiveTab = tabName;
+      ['dashboard', 'board', 'newlog', 'reference', 'overviewtable', 'servicealert', 'users'].forEach(t => {
+        document.getElementById('view-' + t).classList.add('hidden');
+        const btn = document.getElementById('tab-' + t);
+        if (btn) btn.classList.remove('tab-active');
+      });
+      document.getElementById('view-' + tabName).classList.remove('hidden');
+      document.getElementById('tab-' + tabName).classList.add('tab-active');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    // 3. แดชบอร์ดภาพรวม
+    function renderDashboard() {
+      const logs = appData.logs;
+      const total = logs.length;
+      const done = logs.filter(l => l.impStatus === 'ดำเนินการแล้ว').length;
+      const pending = total - done;
+      const verified = logs.filter(l => l.verified === 'ยืนยันผล').length;
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiDone').textContent = done;
+      document.getElementById('kpiDonePct').textContent = total ? `คิดเป็น ${Math.round((done/total)*100)}%` : '0%';
+      document.getElementById('kpiPending').textContent = pending;
+      document.getElementById('kpiVerified').textContent = verified;
+
+      const tbody = document.getElementById('reportTableBody');
+      tbody.innerHTML = appData.reports.map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 font-semibold text-rose-800">${r.taskId}</td>
+          <td class="px-4 py-3">${r.topic}</td>
+          <td class="px-4 py-3 text-center">${r.verifiedRounds} / ${r.expectedRounds} รอบ</td>
+          <td class="px-4 py-3 text-center font-bold">${r.completeness}</td>
+          <td class="px-4 py-3 text-center">
+            <span class="px-2.5 py-1 rounded-full text-xs font-medium ${r.status === 'ดำเนินการแล้ว' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+              ${r.status}
+            </span>
+          </td>
+        </tr>
+      `).join('');
+
+      const ctx1 = document.getElementById('topicChart').getContext('2d');
+      if (topicChartInstance) topicChartInstance.destroy();
+      topicChartInstance = new Chart(ctx1, {
+        type: 'bar',
+        data: {
+          labels: appData.reports.map(r => r.taskId),
+          datasets: [{
+            label: 'ความครบถ้วน (%)',
+            data: appData.reports.map(r => parseFloat(String(r.completeness).replace('%','')) || 0),
+            backgroundColor: '#9C1C20',
+            borderRadius: 6
+          }]
+        },
+        options: { scales: { y: { beginAtZero: true, max: 110 } } }
+      });
+
+      const ctx2 = document.getElementById('monthlyChart').getContext('2d');
+      if (monthlyChartInstance) monthlyChartInstance.destroy();
+      monthlyChartInstance = new Chart(ctx2, {
+        type: 'line',
+        data: {
+          labels: appData.monthlyStats.map(m => m.monthName),
+          datasets: [{
+            label: 'จำนวนรายการที่ยืนยันผล',
+            data: appData.monthlyStats.map(m => m.confirmedCount),
+            borderColor: '#D4AF37',
+            backgroundColor: 'rgba(212, 175, 55, 0.2)',
+            fill: true,
+            tension: 0.3
+          }]
+        },
+        options: { scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+
+      renderAnnualMatrix();
+    }
+
+    function parseMonthFromDateStr(dateStr) {
+      if (!dateStr) return null;
+      const parts = String(dateStr).split('/');
+      if (parts.length === 3) return parseInt(parts[1], 10);
+      const isoParts = String(dateStr).split('-');
+      if (isoParts.length === 3) return parseInt(isoParts[1], 10);
+      return null;
+    }
+
+    function renderAnnualMatrix() {
+      const months = [
+        { num: 1, name: 'มกราคม 2569' }, { num: 2, name: 'กุมภาพันธ์ 2569' },
+        { num: 3, name: 'มีนาคม 2569' }, { num: 4, name: 'เมษายน 2569' },
+        { num: 5, name: 'พฤษภาคม 2569' }, { num: 6, name: 'มิถุนายน 2569' },
+        { num: 7, name: 'กรกฎาคม 2569' }, { num: 8, name: 'สิงหาคม 2569' },
+        { num: 9, name: 'กันยายน 2569' }, { num: 10, name: 'ตุลาคม 2569' },
+        { num: 11, name: 'พฤศจิกายน 2569' }, { num: 12, name: 'ธันวาคม 2569' }
+      ];
+      const taskIds = appData.plans.map(p => p.taskId);
+
+      const thead = document.getElementById('annualMatrixHead');
+      thead.innerHTML = `
+        <tr>
+          <th class="px-4 py-3 text-left font-bold border-r border-slate-200 bg-slate-100 sticky left-0">เดือน / ปี 2569</th>
+          ${appData.plans.map(p => `
+            <th class="px-3 py-3 text-center font-bold border-r border-slate-200 min-w-[115px]" title="${p.topic}">
+              <div class="text-rose-800">${p.taskId}</div>
+              <div class="text-[10px] font-normal text-slate-500 truncate max-w-[120px] mx-auto">${p.topic}</div>
+            </th>
+          `).join('')}
+        </tr>
+      `;
+
+      const tbody = document.getElementById('annualMatrixBody');
+      tbody.innerHTML = months.map(m => {
+        const cells = taskIds.map(tid => {
+          const matched = appData.logs.filter(l => l.taskId === tid && parseMonthFromDateStr(l.trackDate) === m.num);
+          if (!matched.length) {
+            return `<td class="px-3 py-2.5 text-center text-slate-300 border-r border-slate-100">-</td>`;
+          }
+          const verifiedCount = matched.filter(l => l.verified === 'ยืนยันผล').length;
+          const badgeClass = verifiedCount === matched.length 
+            ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-emerald-300' 
+            : 'bg-amber-100 hover:bg-amber-200 text-amber-800 border-amber-300';
+          return `
+            <td class="px-3 py-2.5 text-center border-r border-slate-100">
+              <button type="button" onclick="openMatrixCellReport('${tid}', ${m.num}, '${m.name}')" class="inline-block px-2.5 py-1 rounded border font-semibold cursor-pointer transition shadow-2xs ${badgeClass}" title="คลิกเพื่อดูรายงานรายละเอียด">
+                ${matched.length} งาน (${verifiedCount} ยืนยัน)
+              </button>
+            </td>
+          `;
+        }).join('');
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 font-semibold text-slate-700 border-r border-slate-200 bg-white sticky left-0">${m.name}</td>
+            ${cells}
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openMatrixCellReport(taskId, monthNum, monthName) {
+      const matched = appData.logs.filter(l => l.taskId === taskId && parseMonthFromDateStr(l.trackDate) === monthNum);
+      if (!matched.length) return;
+
+      if (matched.length === 1) {
+        openDetailReport(matched[0].logId);
+        return;
+      }
+
+      document.getElementById('matrixModalTitle').textContent = `รายการติดตาม ${taskId} • ${monthName} (${matched.length} รายการ)`;
+      document.getElementById('matrixModalList').innerHTML = matched.map(item => `
+        <div onclick="closeModal('matrixSelectModal'); openDetailReport('${item.logId}')" class="p-3.5 rounded-xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50/40 cursor-pointer transition">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <span class="font-bold text-rose-800">${item.logId} • วันที่ ${item.trackDate}</span>
+            <span class="px-2 py-0.5 rounded-full font-semibold ${item.impStatus === 'ดำเนินการแล้ว' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+              ${item.impStatus}
+            </span>
+          </div>
+          <div class="font-semibold text-sm text-slate-800">${item.topic}</div>
+          <div class="text-xs text-slate-500 mt-1">ผู้รับผิดชอบ: ${item.assignee || '-'}</div>
+        </div>
+      `).join('');
+      document.getElementById('matrixSelectModal').classList.remove('hidden');
+    }
+
+    // 4. ตารางติดตามและอัปเดตงาน
+    function populateFilters() {
+      const taskSel = document.getElementById('filterTask');
+      const newTaskSel = document.getElementById('newTaskId');
+      taskSel.innerHTML = '<option value="">ทั้งหมดทุกหัวข้อ</option>';
+      newTaskSel.innerHTML = '<option value="">-- เลือกหัวข้อหลัก --</option>';
+
+      appData.plans.forEach(p => {
+        const opt = `<option value="${p.taskId}">${p.taskId}: ${p.topic.substring(0, 48)}...</option>`;
+        taskSel.innerHTML += opt;
+        newTaskSel.innerHTML += opt;
+      });
+
+      const assSel = document.getElementById('filterAssignee');
+      const newAssSel = document.getElementById('newAssignee');
+      const editAssSel = document.getElementById('editAssignee');
+      const planChairSel = document.getElementById('planChair');
+      const planSecSel = document.getElementById('planSecretary');
+
+      assSel.innerHTML = '<option value="">ทั้งหมดทุกคน</option>';
+      newAssSel.innerHTML = '';
+      editAssSel.innerHTML = '';
+      planChairSel.innerHTML = '';
+      planSecSel.innerHTML = '';
+
+      appData.staffList.forEach(s => {
+        assSel.innerHTML += `<option value="${s}">${s}</option>`;
+        newAssSel.innerHTML += `<option value="${s}">${s}</option>`;
+        editAssSel.innerHTML += `<option value="${s}">${s}</option>`;
+        planChairSel.innerHTML += `<option value="${s}">${s}</option>`;
+        planSecSel.innerHTML += `<option value="${s}">${s}</option>`;
+      });
+    }
+
+    function getDueCountdownInfo(dueDateStr) {
+      if (!dueDateStr) return { text: 'ยังไม่ระบุกำหนดเสร็จ', badgeClass: 'bg-slate-100 text-slate-600' };
+      let target = null;
+      if (dueDateStr.includes('-')) {
+        const p = dueDateStr.split('-');
+        target = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+      } else if (dueDateStr.includes('/')) {
+        const p = dueDateStr.split('/');
+        target = new Date(Number(p[2]), Number(p[1]) - 1, Number(p[0]));
+      }
+      if (!target || isNaN(target.getTime())) {
+        return { text: 'กำหนดเสร็จ: ' + dueDateStr, badgeClass: 'bg-slate-100 text-slate-600' };
+      }
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      target.setHours(0, 0, 0, 0);
+
+      const diffDays = Math.round((target - today) / (1000 * 60 * 60 * 24));
+      if (diffDays > 0) {
+        return {
+          text: `เหลืออีก ${diffDays} วัน (ครบกำหนด ${dueDateStr})`,
+          badgeClass: diffDays <= 3 ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-sky-50 text-sky-800 border border-sky-200'
+        };
+      } else if (diffDays === 0) {
+        return {
+          text: `ครบกำหนดส่งงานวันนี้ (${dueDateStr})`,
+          badgeClass: 'bg-amber-200 text-amber-900 border border-amber-400 font-bold'
+        };
+      } else {
+        return {
+          text: `เกินกำหนด ${Math.abs(diffDays)} วัน (${dueDateStr})`,
+          badgeClass: 'bg-red-100 text-red-800 border border-red-300 font-bold'
+        };
+      }
+    }
+
+    function renderLogBoard() {
+      const fTask = document.getElementById('filterTask').value;
+      const fStatus = document.getElementById('filterStatus').value;
+      const fAssignee = document.getElementById('filterAssignee').value;
+      const fSearch = document.getElementById('filterSearch').value.toLowerCase();
+
+      let filtered = appData.logs.filter(item => {
+        if (fTask && item.taskId !== fTask) return false;
+        if (fStatus && item.impStatus !== fStatus) return false;
+        if (fAssignee && item.assignee !== fAssignee) return false;
+        if (fSearch) {
+          const hay = (item.logId + item.topic + item.suggestion + item.assignee).toLowerCase();
+          if (!hay.includes(fSearch)) return false;
+        }
+        return true;
+      });
+
+      const statusPriority = {
+        'กำลังดำเนินการ': 1,
+        'ยังไม่ดำเนินการ': 2,
+        'ดำเนินการแล้ว': 3
+      };
+      filtered.sort((a, b) => {
+        const pA = statusPriority[a.impStatus] || 2;
+        const pB = statusPriority[b.impStatus] || 2;
+        if (pA !== pB) return pA - pB;
+
+        const tA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+        const tB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+        if (tB !== tA) return tB - tA;
+
+        return b.rowNumber - a.rowNumber;
+      });
+
+      const container = document.getElementById('logCardsContainer');
+      if (!filtered.length) {
+        container.innerHTML = '<div class="col-span-2 text-center py-10 text-slate-400">ไม่พบรายการที่ตรงกับเงื่อนไขการค้นหา</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const isDone = item.impStatus === 'ดำเนินการแล้ว';
+        const isInProgress = item.impStatus === 'กำลังดำเนินการ';
+        const badgeColor = isDone 
+          ? 'bg-emerald-100 text-emerald-800' 
+          : (isInProgress ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-slate-200 text-slate-700');
+
+        const canEdit = (currentUser.role === 'Admin') || 
+                        (currentUser.role === 'Operator' && item.assignee === currentUser.fullName);
+
+        const countdown = !isDone ? getDueCountdownInfo(item.dueDate) : null;
+
+        return `
+          <div class="bg-white rounded-xl shadow-sm border ${isInProgress ? 'border-amber-300 ring-1 ring-amber-100' : 'border-slate-200'} p-5 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex justify-between items-start gap-2">
+                <span class="text-xs font-bold px-2.5 py-1 rounded bg-slate-100 text-slate-700">${item.logId} • ${item.taskId}</span>
+                <div class="flex flex-wrap justify-end gap-1.5">
+                  <span class="text-xs font-semibold px-2.5 py-1 rounded-full ${badgeColor}">${item.impStatus || 'รอดำเนินการ'}</span>
+                  ${item.verified === 'ยืนยันผล' ? '<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-100 text-sky-800">ยืนยันผลแล้ว</span>' : ''}
+                </div>
+              </div>
+
+              ${countdown ? `
+                <div class="mt-2">
+                  <span class="inline-block text-[11px] px-2.5 py-0.5 rounded-md ${countdown.badgeClass}">
+                    ⏳ ${countdown.text}
+                  </span>
+                </div>
+              ` : ''}
+              
+              <h3 onclick="openDetailReport('${item.logId}')" class="font-bold text-slate-800 hover:text-rose-800 cursor-pointer underline decoration-slate-300 hover:decoration-rose-800 text-sm mt-2 transition">
+                ${item.topic}
+              </h3>
+              
+              <p class="text-xs text-slate-500 mt-1">${item.roundInfo} | วันที่ติดตาม: ${item.trackDate}</p>
+              <div class="mt-3 text-xs bg-slate-50 p-3 rounded-lg border border-slate-100 space-y-1">
+                <div><strong class="text-slate-700">ข้อเสนอปรับปรุง:</strong> ${item.suggestion || '-'}</div>
+                <div><strong class="text-slate-700">ผลหลังปรับปรุง:</strong> ${item.postResult || '<span class="text-slate-400">ยังไม่มีบันทึกผล</span>'}</div>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="text-slate-600">
+                ผู้รับผิดชอบ: <strong class="text-slate-800">${item.assignee || '-'}</strong>
+                ${item.assigneeEmail ? `<span class="text-[11px] text-slate-400 block">${item.assigneeEmail}</span>` : ''}
+                ${item.timestamp ? `<span class="block text-[11px] text-slate-400">อัปเดตล่าสุด: ${item.timestamp}</span>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${(!isDone && currentUser.role === 'Admin') ? `
+                  <button onclick="sendReminderEmail('${item.logId}', this)" class="text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-2.5 py-1.5 rounded-lg font-semibold transition" title="ส่งอีเมลแจ้งเตือนผู้รับผิดชอบ">
+                    แจ้งเตือน Email
+                  </button>
+                ` : ''}
+                <button onclick="openDetailReport('${item.logId}')" class="text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg font-medium transition">
+                  ดูรายงาน
+                </button>
+                ${canEdit ? `
+                  <button onclick="openUpdateModal('${item.logId}')" class="srt-burgundy hover:bg-rose-900 text-white px-3.5 py-1.5 rounded-lg font-medium transition">
+                    อัปเดตงาน
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function sendReminderEmail(logId, btnEl) {
+      const item = appData.logs.find(l => l.logId === logId);
+      if (!item) return;
+      const countdown = getDueCountdownInfo(item.dueDate);
+
+      if (!confirm(`ยืนยันการส่งอีเมลแจ้งเตือนติดตามงาน (${item.logId})\nไปยังผู้รับผิดชอบ: ${item.assignee} ${item.assigneeEmail ? '(' + item.assigneeEmail + ')' : ''}?`)) {
+        return;
+      }
+
+      const oldText = btnEl.textContent;
+      btnEl.disabled = true;
+      btnEl.textContent = 'กำลังส่ง...';
+
+      try {
+        const res = await callApi('sendAssigneeReminderEmail', {
+          logId: item.logId,
+          taskId: item.taskId,
+          topic: item.topic,
+          roundInfo: item.roundInfo,
+          suggestion: item.suggestion,
+          assignee: item.assignee,
+          dueDate: item.dueDate,
+          dueCountdownText: countdown.text,
+          impStatus: item.impStatus,
+          senderName: currentUser.fullName
+        });
+        btnEl.disabled = false;
+        btnEl.textContent = oldText;
+        showStatusPopup(res.success, res.success ? 'ส่งอีเมลแจ้งเตือนเรียบร้อยแล้ว' : 'ไม่สามารถส่งอีเมลได้', res.message);
+      } catch (err) {
+        btnEl.disabled = false;
+        btnEl.textContent = oldText;
+        showStatusPopup(false, 'เกิดข้อผิดพลาด', err.message);
+      }
+    }
+
+    function openDetailReport(logId) {
+      const item = appData.logs.find(l => l.logId === logId);
+      if (!item) return;
+
+      document.getElementById('repLogCode').textContent = `รหัสบันทึก: ${item.logId} | รหัสงานหลัก: ${item.taskId}`;
+
+      let mediaHtml = '<div class="text-slate-400 italic">ยังไม่มีการแนบไฟล์หลักฐานหรือภาพถ่ายในรายการนี้</div>';
+      if (item.evidenceUrl) {
+        const driveMatch = item.evidenceUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
+        const fileId = driveMatch ? driveMatch[1] : null;
+        mediaHtml = `
+          <div class="space-y-2">
+            <a href="${item.evidenceUrl}" target="_blank" class="inline-flex items-center gap-1 text-rose-800 font-semibold underline">
+              เปิดไฟล์ต้นฉบับใน Google Drive ↗
+            </a>
+            ${fileId ? `
+              <div class="border rounded-xl overflow-hidden bg-slate-100 p-2">
+                <img src="https://drive.google.com/thumbnail?id=${fileId}&sz=w1000" alt="ภาพถ่ายหลักฐาน" onerror="this.style.display='none'" class="max-h-80 mx-auto rounded-lg object-contain">
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      document.getElementById('detailReportBody').innerHTML = `
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div class="text-xs text-slate-500">หัวข้อเรื่องที่ติดตาม</div>
+          <div class="font-bold text-base text-slate-900 mt-0.5">${item.topic}</div>
+          <div class="text-xs text-slate-600 mt-2"><strong>วัตถุประสงค์:</strong> ${item.objective || '-'}</div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div class="p-3 border rounded-lg">
+            <span class="text-slate-500 block">รอบที่ / ช่วงตามแผน</span>
+            <strong class="text-slate-800">${item.roundInfo || '-'}</strong>
+          </div>
+          <div class="p-3 border rounded-lg">
+            <span class="text-slate-500 block">วันที่ติดตาม</span>
+            <strong class="text-slate-800">${item.trackDate || '-'}</strong>
+          </div>
+          <div class="p-3 border rounded-lg">
+            <span class="text-slate-500 block">ผู้รับผิดชอบการปรับปรุง</span>
+            <strong class="text-slate-800">${item.assignee || '-'}</strong>
+          </div>
+          <div class="p-3 border rounded-lg">
+            <span class="text-slate-500 block">สถานะการปรับปรุง / การยืนยัน</span>
+            <strong class="text-emerald-700">${item.impStatus || '-'} (${item.verified || 'รอยืนยันผล'})</strong>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="p-3.5 bg-amber-50/60 border border-amber-200 rounded-xl">
+            <div class="font-bold text-amber-900 text-xs mb-1">ปัญหาอุปสรรค / ข้อมูลประกอบการตรวจ</div>
+            <div class="text-slate-700">${item.obstacle || '-'}</div>
+          </div>
+          <div class="p-3.5 bg-sky-50/60 border border-sky-200 rounded-xl">
+            <div class="font-bold text-sky-900 text-xs mb-1">ข้อเสนอการปรับปรุง</div>
+            <div class="text-slate-700">${item.suggestion || '-'}</div>
+          </div>
+          <div class="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl">
+            <div class="font-bold text-emerald-900 text-xs mb-1">ผลหลังปรับปรุง (บันทึกการแก้ไขจริง)</div>
+            <div class="text-slate-800 font-medium">${item.postResult || 'ยังไม่มีบันทึกผลการปรับปรุง'}</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="font-bold text-slate-700 text-xs mb-2">หลักฐานประกอบ / ภาพถ่าย Before-After</div>
+          ${mediaHtml}
+        </div>
+
+        <div class="text-[11px] text-slate-400 border-t pt-2 flex justify-between">
+          <span>ผู้บันทึกล่าสุด: ${item.recorder || '-'}</span>
+          <span>ประทับเวลา: ${item.timestamp || '-'}</span>
+        </div>
+      `;
+
+      document.getElementById('detailReportModal').classList.remove('hidden');
+    }
+
+    // 5. Modal อัปเดตงาน
+    function openUpdateModal(logId) {
+      const item = appData.logs.find(l => l.logId === logId);
+      if (!item) return;
+
+      document.getElementById('editLogId').value = item.logId;
+      document.getElementById('editExistingUrl').value = item.evidenceUrl || '';
+      document.getElementById('modalTitle').textContent = `อัปเดตผลการปรับปรุง (${item.logId})`;
+      document.getElementById('modalTopicText').textContent = item.topic;
+      document.getElementById('modalSuggestionText').textContent = item.suggestion || '-';
+      document.getElementById('editAssignee').value = item.assignee || '';
+      document.getElementById('editImpStatus').value = item.impStatus || 'กำลังดำเนินการ';
+      document.getElementById('editPostResult').value = item.postResult || '';
+      document.getElementById('editVerified').value = item.verified || 'รอยืนยันผล';
+      document.getElementById('editFile').value = '';
+
+      const linkDiv = document.getElementById('currentEvidenceLink');
+      linkDiv.innerHTML = item.evidenceUrl 
+        ? `ไฟล์เดิม: <a href="${item.evidenceUrl}" target="_blank" class="text-rose-700 underline">เปิดดูหลักฐานปัจจุบัน</a>` 
+        : '';
+
+      document.getElementById('updateModal').classList.remove('hidden');
+    }
+
+    document.getElementById('updateForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const btn = document.getElementById('saveUpdateBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก...';
+
+      try {
+        const fileInput = document.getElementById('editFile');
+        let filePayload = {};
+        if (fileInput.files.length > 0) {
+          const processed = await prepareFilePayload(fileInput.files[0]);
+          filePayload = {
+            fileData: processed.dataUrl,
+            fileName: processed.name,
+            mimeType: processed.type
+          };
+        }
+
+        const payload = {
+          logId: document.getElementById('editLogId').value,
+          assignee: document.getElementById('editAssignee').value,
+          impStatus: document.getElementById('editImpStatus').value,
+          postResult: document.getElementById('editPostResult').value,
+          verified: document.getElementById('editVerified').value,
+          existingEvidenceUrl: document.getElementById('editExistingUrl').value,
+          userFullName: currentUser.fullName,
+          userRole: currentUser.role,
+          ...filePayload
+        };
+
+        const res = await callApi('updateFollowUpLog', payload);
+        btn.disabled = false;
+        btn.textContent = 'บันทึกการอัปเดต';
+        if (res && res.success) {
+          closeModal('updateModal');
+          showStatusPopup(true, 'อัปเดตงานเรียบร้อยแล้ว', res.message);
+          loadData();
+        } else {
+          showStatusPopup(false, 'ไม่สามารถอัปเดตได้', (res && res.message) || 'ไม่ทราบสาเหตุ');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกการอัปเดต';
+        showStatusPopup(false, 'เกิดข้อผิดพลาดในการเชื่อมต่อ', err.message);
+      }
+    });
+
+    // 6. เพิ่มรายการตรวจรอบใหม่ + ตรวจจับงานซ้ำ
+    function onSelectPlanTopic() {
+      cancelReplaceMode();
+      const tid = document.getElementById('newTaskId').value;
+      const plan = appData.plans.find(p => p.taskId === tid);
+      if (plan) {
+        document.getElementById('newObjective').value = plan.objective;
+      }
+
+      const subSel = document.getElementById('subTopicSelector');
+      subSel.innerHTML = '<option value="__NEW__">+ พิมพ์หัวข้อกิจกรรมย่อยใหม่...</option>';
+      if (tid) {
+        const uniqueTopics = [...new Set(appData.logs.filter(l => l.taskId === tid).map(l => l.topic))];
+        uniqueTopics.forEach(t => {
+          subSel.innerHTML += `<option value="${t.replace(/"/g, '&quot;')}">${t}</option>`;
+        });
+      }
+      document.getElementById('newTopic').value = '';
+    }
+
+    function onSelectSubTopic() {
+      cancelReplaceMode();
+      const tid = document.getElementById('newTaskId').value;
+      const val = document.getElementById('subTopicSelector').value;
+      const topicInput = document.getElementById('newTopic');
+
+      if (val === '__NEW__') {
+        topicInput.value = '';
+        topicInput.focus();
+        return;
+      }
+
+      topicInput.value = val;
+
+      const matches = appData.logs.filter(l =>
+        l.taskId === tid &&
+        l.topic.trim() === val.trim() &&
+        (l.result === 'ดำเนินการเรียบร้อย' || l.impStatus === 'ดำเนินการแล้ว' || l.impStatus === 'กำลังดำเนินการ')
+      );
+
+      if (matches.length > 0) {
+        matchedDuplicateLog = matches[matches.length - 1];
+        document.getElementById('dupAlertDesc').textContent =
+          `กิจกรรมย่อยนี้มีประวัติบันทึกอยู่ในรหัสงาน ${tid} แล้ว โดยมีสถานะปัจจุบันคือ "${matchedDuplicateLog.impStatus || matchedDuplicateLog.result}"`;
+
+        document.getElementById('dupExistingBox').innerHTML = `
+          <div><strong>รหัสบันทึกเดิม:</strong> ${matchedDuplicateLog.logId} (วันที่ติดตาม: ${matchedDuplicateLog.trackDate})</div>
+          <div><strong>รอบตามแผน:</strong> ${matchedDuplicateLog.roundInfo || '-'}</div>
+          <div><strong>ผู้รับผิดชอบ:</strong> ${matchedDuplicateLog.assignee || '-'}</div>
+          <div><strong>สถานะปัจจุบัน:</strong> <span class="text-rose-800 font-bold">${matchedDuplicateLog.impStatus}</span> (${matchedDuplicateLog.result})</div>
+        `;
+        document.getElementById('duplicateAlertModal').classList.remove('hidden');
+      } else {
+        const existingLog = appData.logs.find(l => l.topic === val);
+        if (existingLog && existingLog.objective) {
+          document.getElementById('newObjective').value = existingLog.objective;
+        }
+      }
+    }
+
+    function handleDuplicateChoice(choice) {
+      closeModal('duplicateAlertModal');
+      if (!matchedDuplicateLog) return;
+
+      if (choice === 'update') {
+        openUpdateModal(matchedDuplicateLog.logId);
+      } else if (choice === 'replace') {
+        document.getElementById('newLogMode').value = 'replace';
+        document.getElementById('replaceTargetLogId').value = matchedDuplicateLog.logId;
+        document.getElementById('replaceBannerId').textContent = matchedDuplicateLog.logId;
+        document.getElementById('replaceBanner').classList.remove('hidden');
+
+        document.getElementById('newObjective').value = matchedDuplicateLog.objective || '';
+        document.getElementById('newRoundInfo').value = matchedDuplicateLog.roundInfo || '';
+        document.getElementById('newResult').value = matchedDuplicateLog.result || 'ดำเนินการเรียบร้อย';
+        document.getElementById('newAssignee').value = matchedDuplicateLog.assignee || '';
+        document.getElementById('newObstacle').value = matchedDuplicateLog.obstacle || '';
+        document.getElementById('newSuggestion').value = matchedDuplicateLog.suggestion || '';
+        document.getElementById('newImpStatus').value = matchedDuplicateLog.impStatus || 'กำลังดำเนินการ';
+      } else {
+        cancelReplaceMode();
+        if (matchedDuplicateLog.objective) {
+          document.getElementById('newObjective').value = matchedDuplicateLog.objective;
+        }
+      }
+    }
+
+    function cancelReplaceMode() {
+      document.getElementById('newLogMode').value = 'new';
+      document.getElementById('replaceTargetLogId').value = '';
+      document.getElementById('replaceBanner').classList.add('hidden');
+    }
+
+    document.getElementById('newLogForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const btn = document.getElementById('saveNewBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก...';
+
+      try {
+        const fileInput = document.getElementById('newFile');
+        let filePayload = {};
+        if (fileInput.files.length > 0) {
+          const processed = await prepareFilePayload(fileInput.files[0]);
+          filePayload = {
+            fileData: processed.dataUrl,
+            fileName: processed.name,
+            mimeType: processed.type
+          };
+        }
+
+        const rawDate = document.getElementById('newTrackDate').value;
+        const parts = rawDate.split('-');
+        const formattedDate = parts.length === 3 ? `${parseInt(parts[2])}/${parseInt(parts[1])}/${parts[0]}` : rawDate;
+        const isReplace = document.getElementById('newLogMode').value === 'replace';
+
+        const payload = {
+          mode: document.getElementById('newLogMode').value,
+          replaceLogId: document.getElementById('replaceTargetLogId').value,
+          taskId: document.getElementById('newTaskId').value,
+          trackDate: formattedDate,
+          topic: document.getElementById('newTopic').value,
+          objective: document.getElementById('newObjective').value,
+          roundInfo: document.getElementById('newRoundInfo').value,
+          result: document.getElementById('newResult').value,
+          assignee: document.getElementById('newAssignee').value,
+          obstacle: document.getElementById('newObstacle').value,
+          suggestion: document.getElementById('newSuggestion').value,
+          dueDate: document.getElementById('newDueDate').value,
+          impStatus: document.getElementById('newImpStatus').value,
+          userFullName: currentUser.fullName,
+          userRole: currentUser.role,
+          ...filePayload
+        };
+
+        const res = await callApi('addNewFollowUpLog', payload);
+        btn.disabled = false;
+        btn.textContent = 'บันทึกข้อมูลเข้าระบบ';
+        if (res && res.success) {
+          document.getElementById('newLogForm').reset();
+          cancelReplaceMode();
+          showStatusPopup(true, isReplace ? 'แก้ไขเรียบร้อยแล้ว' : 'บันทึกข้อมูลเรียบร้อยแล้ว', res.message);
+          loadData();
+        } else {
+          showStatusPopup(false, 'ไม่สามารถบันทึกข้อมูลได้', (res && res.message) || 'ไม่ทราบสาเหตุ');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกข้อมูลเข้าระบบ';
+        showStatusPopup(false, 'เกิดข้อผิดพลาดในการเชื่อมต่อ', err.message);
+      }
+    });
+
+    function openNewPlanModal() {
+      document.getElementById('newPlanForm').reset();
+      document.getElementById('newPlanModal').classList.remove('hidden');
+    }
+
+    document.getElementById('newPlanForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const btn = document.getElementById('savePlanBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก...';
+
+      const payload = {
+        userRole: currentUser.role,
+        topic: document.getElementById('planTopic').value,
+        objective: document.getElementById('planObjective').value,
+        committee: document.getElementById('planCommittee').value,
+        orderNo: document.getElementById('planOrderNo').value,
+        chair: document.getElementById('planChair').value,
+        secretary: document.getElementById('planSecretary').value,
+        period: document.getElementById('planPeriod').value,
+        frequency: document.getElementById('planFrequency').value,
+        roundsPerYear: document.getElementById('planRounds').value
+      };
+
+      try {
+        const res = await callApi('addNewTrackingPlan', payload);
+        btn.disabled = false;
+        btn.textContent = 'บันทึกรหัสงานหลัก';
+        if (res && res.success) {
+          closeModal('newPlanModal');
+          showStatusPopup(true, 'บันทึกรหัสงานหลักเรียบร้อยแล้ว', res.message);
+          loadData();
+        } else {
+          showStatusPopup(false, 'ไม่สามารถบันทึกได้', (res && res.message) || 'ไม่ทราบสาเหตุ');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกรหัสงานหลัก';
+        showStatusPopup(false, 'เกิดข้อผิดพลาดในการเชื่อมต่อ', err.message);
+      }
+    });
+
+    // 7. คลังคำสั่งแต่งตั้ง (รองรับหลายไฟล์)
+    document.getElementById('annFile').addEventListener('change', function() {
+      const preview = document.getElementById('annFileListPreview');
+      if (!this.files.length) {
+        preview.innerHTML = '';
+        return;
+      }
+      preview.innerHTML = Array.from(this.files).map((f, i) => `
+        <div class="bg-slate-50 px-2.5 py-1 rounded border border-slate-200">
+          ${i + 1}. ${f.name} (${(f.size / 1024 / 1024).toFixed(2)} MB)
+        </div>
+      `).join('');
+    });
+
+    function renderReference() {
+      const isAdmin = currentUser.role === 'Admin';
+      const tbody = document.getElementById('announcementTableBody');
+      tbody.innerHTML = appData.announcements.map((a, idx) => {
+        const urls = Array.isArray(a.fileUrls) && a.fileUrls.length
+          ? a.fileUrls
+          : (a.fileUrl ? String(a.fileUrl).split(/[\n,]+/).map(u => u.trim()).filter(Boolean) : []);
+
+        const fileBadges = urls.length
+          ? urls.map((u, i) => `
+              <a href="${u}" target="_blank" class="inline-block text-xs bg-emerald-100 hover:bg-emerald-200 text-emerald-800 px-2.5 py-1 rounded-lg font-medium mb-1 mr-1">
+                ไฟล์ที่ ${i + 1} ↗
+              </a>
+            `).join('')
+          : '<span class="text-xs text-slate-400">ยังไม่มีไฟล์</span>';
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-semibold text-rose-800 whitespace-nowrap">${a.orderNo}</td>
+            <td class="px-4 py-3">${a.title}</td>
+            <td class="px-4 py-3 whitespace-nowrap">${a.date}</td>
+            <td class="px-4 py-3 text-xs text-slate-600">${a.chair}</td>
+            <td class="px-4 py-3 text-center">
+              <div class="flex flex-wrap justify-center items-center gap-1">
+                ${fileBadges}
+                ${isAdmin ? `
+                  <button onclick="openAnnouncementModal('upload_only', ${idx})" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg">
+                    ${urls.length ? '+ แนบเพิ่ม/เปลี่ยน' : '+ แนบไฟล์'}
+                  </button>
+                ` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const planBody = document.getElementById('planTableBody');
+      planBody.innerHTML = appData.plans.map(p => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 font-bold text-rose-800">${p.taskId}</td>
+          <td class="px-4 py-3 font-medium text-slate-800">${p.topic}</td>
+          <td class="px-4 py-3 text-xs text-slate-600">${p.committee} (${p.orderNo})</td>
+          <td class="px-4 py-3 text-center text-xs">${p.frequency} (${p.roundsPerYear} รอบ/ปี)</td>
+          <td class="px-4 py-3 text-center">
+            <span class="px-2.5 py-1 rounded-full text-xs font-medium ${p.status === 'ดำเนินการแล้ว' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+              ${p.status}
+            </span>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openAnnouncementModal(mode, idx) {
+      document.getElementById('announcementForm').reset();
+      document.getElementById('annFileListPreview').innerHTML = '';
+      document.getElementById('annMode').value = mode;
+      const fieldsGroup = document.getElementById('annFieldsGroup');
+      const appendOpt = document.getElementById('annAppendOption');
+
+      if (mode === 'upload_only') {
+        const ann = appData.announcements[idx];
+        document.getElementById('annModalTitle').textContent = `แนบไฟล์คำสั่ง (${ann.orderNo})`;
+        document.getElementById('annRowNumber').value = ann.rowNumber;
+        document.getElementById('annOrderNo').value = ann.orderNo;
+        fieldsGroup.classList.add('hidden');
+        appendOpt.classList.remove('hidden');
+        document.getElementById('annAppendMode').checked = true;
+        document.getElementById('annOrderNo').required = false;
+        document.getElementById('annTitle').required = false;
+        document.getElementById('annDate').required = false;
+        document.getElementById('annChair').required = false;
+        document.getElementById('annSigner').required = false;
+      } else {
+        document.getElementById('annModalTitle').textContent = 'เพิ่มคำสั่งแต่งตั้งคณะทำงาน (Announcement)';
+        document.getElementById('annRowNumber').value = '';
+        fieldsGroup.classList.remove('hidden');
+        appendOpt.classList.add('hidden');
+        document.getElementById('annOrderNo').required = true;
+        document.getElementById('annTitle').required = true;
+        document.getElementById('annDate').required = true;
+        document.getElementById('annChair').required = true;
+        document.getElementById('annSigner').required = true;
+      }
+      document.getElementById('announcementModal').classList.remove('hidden');
+    }
+
+    document.getElementById('announcementForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const btn = document.getElementById('saveAnnBtn');
+      const mode = document.getElementById('annMode').value;
+      const fileInput = document.getElementById('annFile');
+
+      if (mode === 'upload_only' && fileInput.files.length === 0) {
+        showStatusPopup(false, 'กรุณาเลือกไฟล์', 'กรุณาเลือกไฟล์คำสั่งอย่างน้อย 1 ไฟล์');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'กำลังอัปโหลดและบันทึก...';
+
+      try {
+        const filesPayload = [];
+        for (let i = 0; i < fileInput.files.length; i++) {
+          const processed = await prepareFilePayload(fileInput.files[i]);
+          filesPayload.push({
+            fileData: processed.dataUrl,
+            fileName: processed.name,
+            mimeType: processed.type
+          });
+        }
+
+        const payload = {
+          userRole: currentUser.role,
+          mode: mode,
+          appendMode: document.getElementById('annAppendMode').checked,
+          rowNumber: document.getElementById('annRowNumber').value,
+          orderNo: document.getElementById('annOrderNo').value,
+          title: document.getElementById('annTitle').value,
+          date: document.getElementById('annDate').value,
+          chair: document.getElementById('annChair').value,
+          signer: document.getElementById('annSigner').value,
+          files: filesPayload
+        };
+
+        const res = await callApi('saveAnnouncementWithFile', payload);
+        btn.disabled = false;
+        btn.textContent = 'บันทึกข้อมูล';
+        if (res && res.success) {
+          closeModal('announcementModal');
+          showStatusPopup(true, 'บันทึกคำสั่งเรียบร้อยแล้ว', res.message);
+          loadData();
+        } else {
+          showStatusPopup(false, 'ไม่สามารถบันทึกคำสั่งได้', (res && res.message) || 'ไม่ทราบสาเหตุ');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกข้อมูล';
+        showStatusPopup(false, 'เกิดข้อผิดพลาดในการเชื่อมต่อ', err.message);
+      }
+    });
+
+    // 8. จัดการสมาชิก Users
+    async function loadUsers() {
+      try {
+        const users = await callApi('getUsersList', { userRole: currentUser.role });
+        usersListCache = users || [];
+        const tbody = document.getElementById('usersTableBody');
+        tbody.innerHTML = usersListCache.map((u, idx) => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-medium text-slate-800">${u.fullName}</td>
+            <td class="px-4 py-3 text-slate-600 font-mono text-xs">${u.username}</td>
+            <td class="px-4 py-3 text-slate-600 text-xs">${u.email || '<span class="text-slate-400">- ยังไม่ระบุ -</span>'}</td>
+            <td class="px-4 py-3 text-center">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${u.role === 'Admin' ? 'bg-rose-100 text-rose-800' : (u.role === 'Operator' ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-700')}">
+                ${u.role}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-center">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-medium ${u.status === 'ใช้งาน' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}">
+                ${u.status}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-center">
+              <button onclick="openUserModal('edit', ${idx})" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1 rounded-lg font-medium">
+                แก้ไข
+              </button>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        console.error('loadUsers error:', err);
+      }
+    }
+
+    function openUserModal(mode, idx) {
+      document.getElementById('userMode').value = mode;
+      if (mode === 'add') {
+        document.getElementById('userModalTitle').textContent = 'เพิ่มผู้ใช้งานใหม่';
+        document.getElementById('userForm').reset();
+        document.getElementById('uPassword').value = '1234';
+        document.getElementById('userRowNumber').value = '';
+      } else {
+        const u = usersListCache[idx];
+        document.getElementById('userModalTitle').textContent = 'แก้ไขข้อมูลผู้ใช้งาน';
+        document.getElementById('userRowNumber').value = u.rowNumber;
+        document.getElementById('uFullName').value = u.fullName;
+        document.getElementById('uEmail').value = u.email || '';
+        document.getElementById('uUsername').value = u.username;
+        document.getElementById('uPassword').value = u.password;
+        document.getElementById('uRole').value = u.role;
+        document.getElementById('uStatus').value = u.status;
+      }
+      document.getElementById('userModal').classList.remove('hidden');
+    }
+
+    document.getElementById('userForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const btn = document.getElementById('saveUserBtn');
+      const mode = document.getElementById('userMode').value;
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก...';
+
+      const payload = {
+        userRole: currentUser.role,
+        mode: mode,
+        rowNumber: document.getElementById('userRowNumber').value,
+        fullName: document.getElementById('uFullName').value,
+        email: document.getElementById('uEmail').value,
+        username: document.getElementById('uUsername').value,
+        password: document.getElementById('uPassword').value,
+        role: document.getElementById('uRole').value,
+        status: document.getElementById('uStatus').value
+      };
+
+      try {
+        const res = await callApi('saveUserAccount', payload);
+        btn.disabled = false;
+        btn.textContent = 'บันทึกข้อมูล';
+        if (res && res.success) {
+          closeModal('userModal');
+          showStatusPopup(true, mode === 'edit' ? 'แก้ไขเรียบร้อยแล้ว' : 'เพิ่มผู้ใช้งานเรียบร้อยแล้ว', res.message);
+          loadUsers();
+          loadData();
+        } else {
+          showStatusPopup(false, 'ไม่สามารถบันทึกได้', (res && res.message) || 'ไม่ทราบสาเหตุ');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกข้อมูล';
+        showStatusPopup(false, 'เกิดข้อผิดพลาดในการเชื่อมต่อ', err.message);
+      }
+    });
+
+    function prepareFilePayload(file) {
+      return new Promise((resolve, reject) => {
+        if (!file.type.startsWith('image/')) {
+          if (file.size > 15 * 1024 * 1024) {
+            reject(new Error('ไฟล์ PDF มีขนาดใหญ่เกิน 15 MB กรุณาลดขนาดไฟล์ก่อนอัปโหลด'));
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = () => resolve({ dataUrl: reader.result, name: file.name, type: file.type });
+          reader.onerror = err => reject(err);
+          reader.readAsDataURL(file);
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+          const img = new Image();
+          img.onload = function() {
+            const maxDim = 1280;
+            let width = img.width;
+            let height = img.height;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+            const cleanFileName = file.name.replace(/\.[^/.]+$/, '') + '.jpg';
+            resolve({ dataUrl: compressedDataUrl, name: cleanFileName, type: 'image/jpeg' });
+          };
+          img.onerror = () => resolve({ dataUrl: event.target.result, name: file.name, type: file.type });
+          img.src = event.target.result;
+        };
+        reader.onerror = err => reject(err);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // 9. ระบบจัดการแจ้งเหตุ (Service Alert)
+    function extractDriveThumbnail(url) {
+      if (!url) return '';
+      const match = String(url).match(/(?:id=|\/d\/)([a-zA-Z0-9_-]+)/);
+      return match ? `https://drive.google.com/thumbnail?id=${match[1]}&sz=w800` : '';
+    }
+
+    function renderServiceAlerts() {
+      const alerts = appData.serviceAlerts || [];
+      const total = alerts.length;
+      const done = alerts.filter(a => a.status.includes('เสร็จสิ้น')).length;
+      const inProgress = alerts.filter(a => a.status.includes('รับเรื่อง')).length;
+      const waiting = total - done - inProgress;
+
+      document.getElementById('saTotal').textContent = total;
+      document.getElementById('saWaiting').textContent = waiting;
+      document.getElementById('saInProgress').textContent = inProgress;
+      document.getElementById('saDone').textContent = done;
+
+      const fStatus = document.getElementById('filterSaStatus').value;
+      const fType = document.getElementById('filterSaType').value;
+      const fSearch = document.getElementById('filterSaSearch').value.toLowerCase();
+
+      let filtered = alerts.filter(a => {
+        if (fStatus === 'PENDING' && a.status.includes('เสร็จสิ้น')) return false;
+        if (fStatus && fStatus !== 'PENDING' && !a.status.includes(fStatus)) return false;
+        if (fType && a.type !== fType) return false;
+        if (fSearch) {
+          const hay = (a.caseId + a.location + a.detail + a.reporter + a.remark).toLowerCase();
+          if (!hay.includes(fSearch)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        const score = (st) => st.includes('เสร็จสิ้น') ? 3 : (st.includes('รับเรื่อง') ? 2 : 1);
+        const sA = score(a.status);
+        const sB = score(b.status);
+        if (sA !== sB) return sA - sB;
+        return b.rowNumber - a.rowNumber;
+      });
+
+      const container = document.getElementById('serviceAlertCardsContainer');
+      if (!filtered.length) {
+        container.innerHTML = '<div class="col-span-2 text-center py-10 text-slate-400">ไม่พบรายการแจ้งเหตุที่ตรงกับเงื่อนไข</div>';
+        return;
+      }
+
+      const canManage = currentUser.role === 'Admin' || currentUser.role === 'Operator';
+
+      container.innerHTML = filtered.map(a => {
+        const isDone = a.status.includes('เสร็จสิ้น');
+        const isAccepted = a.status.includes('รับเรื่อง');
+        const statusBadge = isDone
+          ? 'bg-emerald-100 text-emerald-800'
+          : (isAccepted ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-red-100 text-red-800 border border-red-200');
+
+        const beforeThumb = extractDriveThumbnail(a.beforeImageUrl);
+        const afterThumb = extractDriveThumbnail(a.afterImageUrl);
+
+        return `
+          <div class="bg-white rounded-xl shadow-sm border ${!isDone ? 'border-rose-200' : 'border-slate-200'} p-5 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex justify-between items-start gap-2">
+                <div>
+                  <span class="text-xs font-bold px-2.5 py-1 rounded bg-slate-100 text-slate-800">${a.caseId}</span>
+                  <span class="text-xs text-slate-400 ml-1">${a.timestamp}</span>
+                </div>
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-full ${statusBadge}">${a.status}</span>
+              </div>
+
+              <div class="mt-2.5 flex items-center gap-2 text-xs">
+                <span class="bg-rose-50 text-rose-800 font-semibold px-2 py-0.5 rounded">${a.type}</span>
+                <span class="text-slate-600"><strong>จุดที่พบ:</strong> ${a.location}</span>
+              </div>
+
+              <p class="text-sm text-slate-800 mt-2 bg-slate-50 p-3 rounded-lg border border-slate-100">${a.detail}</p>
+
+              <div class="mt-2 text-xs text-slate-500 flex flex-wrap gap-x-4 gap-y-1">
+                <span>ผู้แจ้ง: <strong class="text-slate-700">${a.reporter}</strong></span>
+                <span>ติดต่อ: <strong class="text-slate-700">${a.contact}</strong></span>
+                ${a.officer ? `<span>ผู้รับเรื่อง: <strong class="text-slate-700">${a.officer}</strong></span>` : ''}
+              </div>
+
+              ${(beforeThumb || afterThumb) ? `
+                <div class="grid grid-cols-2 gap-2 mt-3">
+                  ${beforeThumb ? `
+                    <div>
+                      <div class="text-[10px] text-slate-500 mb-1">ภาพก่อนแก้ไข</div>
+                      <a href="${a.beforeImageUrl}" target="_blank">
+                        <img src="${beforeThumb}" onerror="this.style.display='none'" class="w-full h-32 object-cover rounded-lg border border-slate-200">
+                      </a>
+                    </div>
+                  ` : ''}
+                  ${afterThumb ? `
+                    <div>
+                      <div class="text-[10px] text-emerald-700 font-semibold mb-1">ภาพหลังแก้ไข</div>
+                      <a href="${a.afterImageUrl}" target="_blank">
+                        <img src="${afterThumb}" onerror="this.style.display='none'" class="w-full h-32 object-cover rounded-lg border border-emerald-200">
+                      </a>
+                    </div>
+                  ` : ''}
+                </div>
+              ` : ''}
+
+              ${a.remark ? `
+                <div class="mt-3 text-xs bg-emerald-50/70 text-emerald-900 p-2.5 rounded-lg border border-emerald-200">
+                  <strong>ผลการดำเนินการ:</strong> ${a.remark} ${a.doneDate ? `(เสร็จเมื่อ ${a.doneDate})` : ''}
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="pt-2.5 border-t border-slate-100 flex flex-wrap justify-between items-center gap-2 text-xs">
+              <div>
+                ${(a.pdfUrl && a.pdfUrl.includes('http')) ? `
+                  <a href="${a.pdfUrl}" target="_blank" class="inline-flex items-center gap-1 text-slate-700 hover:text-rose-800 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg font-medium">
+                    เปิดรายงาน PDF ↗
+                  </a>
+                ` : '<span class="text-slate-400">ยังไม่มีไฟล์รายงาน PDF</span>'}
+              </div>
+
+              ${canManage && !isDone ? `
+                <div class="flex gap-1.5">
+                  ${!isAccepted ? `
+                    <button onclick="acceptServiceAlert('${a.caseId}', this)" class="bg-amber-500 hover:bg-amber-600 text-slate-900 font-semibold px-3 py-1.5 rounded-lg transition">
+                      รับเรื่องดำเนินการ
+                    </button>
+                  ` : ''}
+                  <button onclick="openSaFinishModal('${a.caseId}')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3 py-1.5 rounded-lg transition">
+                    บันทึกแก้ไขเสร็จสิ้น
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function acceptServiceAlert(caseId, btnEl) {
+      if (!confirm(`ยืนยันการรับเรื่องเคส ${caseId} ในชื่อ "${currentUser.fullName}"?`)) return;
+      const oldText = btnEl.textContent;
+      btnEl.disabled = true;
+      btnEl.textContent = 'กำลังบันทึก...';
+
+      try {
+        const res = await callApi('manageServiceAlertFromGecc', {
+          actionType: 'accept',
+          caseId: caseId,
+          officerName: currentUser.fullName,
+          userRole: currentUser.role
+        });
+        btnEl.disabled = false;
+        btnEl.textContent = oldText;
+        if (res && res.success) {
+          showStatusPopup(true, 'รับเรื่องเรียบร้อยแล้ว', res.message);
+          loadData();
+        } else {
+          showStatusPopup(false, 'ไม่สามารถรับเรื่องได้', (res && res.message) || 'ไม่ทราบสาเหตุ');
+        }
+      } catch (err) {
+        btnEl.disabled = false;
+        btnEl.textContent = oldText;
+        showStatusPopup(false, 'เกิดข้อผิดพลาด', err.message);
+      }
+    }
+
+    function openSaFinishModal(caseId) {
+      const item = (appData.serviceAlerts || []).find(a => a.caseId === caseId);
+      if (!item) return;
+
+      document.getElementById('saEditCaseId').value = item.caseId;
+      document.getElementById('saExistingAfterUrl').value = item.afterImageUrl || '';
+      document.getElementById('saModalTitle').textContent = `บันทึกผลการแก้ไข (${item.caseId})`;
+      document.getElementById('saModalInfo').textContent = `${item.type} • จุดที่พบ: ${item.location}`;
+      document.getElementById('saModalDetail').textContent = `รายละเอียด: ${item.detail}`;
+      document.getElementById('saEditRemark').value = item.remark || '';
+      document.getElementById('saEditFile').value = '';
+
+      document.getElementById('saFinishModal').classList.remove('hidden');
+    }
+
+    document.getElementById('saFinishForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const btn = document.getElementById('saveSaFinishBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก...';
+
+      try {
+        const fileInput = document.getElementById('saEditFile');
+        let filePayload = {};
+        if (fileInput.files.length > 0) {
+          const processed = await prepareFilePayload(fileInput.files[0]);
+          filePayload = {
+            fileData: processed.dataUrl,
+            fileName: processed.name,
+            mimeType: processed.type
+          };
+        }
+
+        const res = await callApi('manageServiceAlertFromGecc', {
+          actionType: 'done',
+          caseId: document.getElementById('saEditCaseId').value,
+          remark: document.getElementById('saEditRemark').value,
+          existingAfterImageUrl: document.getElementById('saExistingAfterUrl').value,
+          officerName: currentUser.fullName,
+          userRole: currentUser.role,
+          ...filePayload
+        });
+
+        btn.disabled = false;
+        btn.textContent = 'บันทึกปิดเคสเรียบร้อย';
+        if (res && res.success) {
+          closeModal('saFinishModal');
+          showStatusPopup(true, 'ปิดเคสแจ้งเหตุเรียบร้อยแล้ว', res.message);
+          loadData();
+        } else {
+          showStatusPopup(false, 'ไม่สามารถบันทึกได้', (res && res.message) || 'ไม่ทราบสาเหตุ');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกปิดเคสเรียบร้อย';
+        showStatusPopup(false, 'เกิดข้อผิดพลาดในการเชื่อมต่อ', err.message);
+      }
+    });
+
+    // 10. ตารางภาพรวมการติดตามประเมินผล (หน้า 5)
+    function renderOverviewTable() {
+      const fStatus = document.getElementById('filterOvStatus').value;
+      const fSearch = document.getElementById('filterOvSearch').value.toLowerCase();
+
+      const tbody = document.getElementById('overviewTableBody');
+      const filteredPlans = appData.plans.filter(p => {
+        if (fStatus && p.status !== fStatus) return false;
+        if (fSearch) {
+          const hay = (p.taskId + p.topic + p.objective + p.committee + p.chair + p.secretary).toLowerCase();
+          if (!hay.includes(fSearch)) return false;
+        }
+        return true;
+      });
+
+      if (!filteredPlans.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">ไม่พบข้อมูลที่ตรงกับเงื่อนไขการค้นหา</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filteredPlans.map(p => {
+        const taskLogs = appData.logs.filter(l => l.taskId === p.taskId);
+        const rep = appData.reports.find(r => r.taskId === p.taskId);
+        const doneCount = taskLogs.filter(l => l.impStatus === 'ดำเนินการแล้ว').length;
+        const verifiedCount = taskLogs.filter(l => l.verified === 'ยืนยันผล').length;
+
+        const postResults = taskLogs
+          .filter(l => l.postResult && l.postResult.trim() !== '')
+          .map(l => `• [${l.logId}] ${l.topic}: ${l.postResult}`);
+
+        const suggestions = [...new Set(
+          taskLogs
+            .filter(l => l.suggestion && l.suggestion.trim() !== '' && l.suggestion.trim() !== '-')
+            .map(l => `• ${l.suggestion.trim()}`)
+        )];
+
+        const statusBadge = p.status === 'ดำเนินการแล้ว'
+          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+          : 'bg-amber-100 text-amber-800 border border-amber-200';
+
+        return `
+          <tr class="hover:bg-slate-50 align-top">
+            <td class="px-3 py-3 text-center font-bold text-rose-800 border-r border-slate-200 whitespace-nowrap">
+              ${p.taskId}
+            </td>
+            <td class="px-3 py-3 border-r border-slate-200">
+              <div class="font-bold text-slate-900 leading-snug">${p.topic}</div>
+              <div class="mt-1.5">
+                <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusBadge}">${p.status}</span>
+              </div>
+            </td>
+            <td class="px-3 py-3 text-slate-700 border-r border-slate-200 leading-relaxed">
+              ${p.objective || '-'}
+            </td>
+            <td class="px-3 py-3 text-slate-700 border-r border-slate-200 space-y-1">
+              <div class="font-semibold text-slate-900">${p.committee || '-'}</div>
+              ${p.chair ? `<div class="text-[11px] text-slate-600">ประธาน: ${p.chair}</div>` : ''}
+              ${p.secretary ? `<div class="text-[11px] text-slate-600">เลขานุการ: ${p.secretary}</div>` : ''}
+              ${p.orderNo ? `<div class="text-[11px] text-rose-800 font-medium">คำสั่ง: ${p.orderNo}</div>` : ''}
+            </td>
+            <td class="px-3 py-3 text-slate-700 border-r border-slate-200 space-y-1">
+              <div class="font-semibold text-slate-900">${p.period || '-'}</div>
+              <div class="text-[11px] text-slate-600">ความถี่: ${p.frequency || '-'}</div>
+              <div class="text-[11px] text-slate-600">เป้าหมาย: ${p.roundsPerYear || 0} รอบ/ปี</div>
+            </td>
+            <td class="px-3 py-3 text-slate-700 border-r border-slate-200 space-y-1.5">
+              <div class="bg-slate-100 px-2.5 py-1.5 rounded text-[11px] text-slate-800 font-medium">
+                ตรวจติดตามแล้ว ${taskLogs.length} ครั้ง | แก้ไขแล้ว ${doneCount} รายการ | ยืนยันผล ${verifiedCount}/${p.roundsPerYear || 0} รอบ ${rep ? `(${rep.completeness})` : ''}
+              </div>
+              ${postResults.length > 0
+                ? `<div class="space-y-1 text-slate-700 leading-relaxed">${postResults.slice(-3).map(txt => `<div>${txt}</div>`).join('')}</div>`
+                : `<div class="text-slate-500 italic">${p.latestUpdate || 'อยู่ระหว่างดำเนินการตามแผน'}</div>`
+              }
+            </td>
+            <td class="px-3 py-3 text-slate-700 leading-relaxed">
+              ${suggestions.length > 0
+                ? `<div class="space-y-1">${suggestions.map(s => `<div>${s}</div>`).join('')}</div>`
+                : '<span class="text-slate-400 italic">รักษามาตรฐานการปฏิบัติงานและติดตามผลต่อเนื่องตามรอบระยะเวลา</span>'
+              }
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+  </script>
+</body>
+</html>
